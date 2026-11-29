@@ -1,4 +1,4 @@
-# Worm's Garden Adventure 3D (`GEIAL31L-B2a`)
+# Worm's Garden Adventure 3D 
 
 A 3D maze adventure game built from scratch on a custom **NumPy vectorized software rasterizer** in Python and Pygame—without OpenGL or external 3D rendering engines.
 
