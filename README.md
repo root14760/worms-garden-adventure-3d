@@ -71,3 +71,21 @@ A 3D maze adventure game built from scratch in Python using a **custom vectorize
 
 ```bash
 pip install pygame numpy pillow
+
+Run the Game
+Bash
+
+
+python 2D3D.py
+Run Automated Unit Tests
+Bash
+
+
+python -m unittest test_graphics.py -v
+Project Structure
+Plaintext
+
+
+├── 2D3D.py            # Main 3D software rasterizer engine, camera system, physics & gameplay
+├── test_graphics.py   # Automated unit tests for 3D matrices, clipping, collisions & rasterizer
+└── README.md          # Project documentation and controls guide
