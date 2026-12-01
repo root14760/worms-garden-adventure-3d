@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 
 # =========================================================
 # INITIALIZATION & RESIZABLE HIGH-FPS DISPLAY SETTINGS
+# 初始化与可调整窗口的高帧率显示设置
 # =========================================================
 pygame.init()
 WIDTH, HEIGHT = 1250, 900
@@ -21,6 +22,7 @@ clock = pygame.time.Clock()
 FPS = 60
 
 # Quality presets (internal vertical resolution targets; width adapts to window aspect ratio)
+# 画质预设（内部垂直分辨率目标；宽度根据窗口宽高比自动适配）
 QUALITY_PRESETS = [
     ("FAST", 280),
     ("BALANCED", 340),
@@ -28,6 +30,7 @@ QUALITY_PRESETS = [
     ("NATIVE", None),
 ]
 quality_idx = 1  # Default BALANCED (472x340 at 1250x900 -> smooth high FPS in pure NumPy)
+                 # 默认使用 BALANCED 平衡画质（1250x900 窗口下为 472x340 -> 纯 NumPy 软件光栅化下保持高帧率流畅运行）
 
 RENDER_W, RENDER_H = 472, 340
 render_surface = pygame.Surface((RENDER_W, RENDER_H))
@@ -58,6 +61,7 @@ def update_render_buffers(new_w, new_h):
     FRAME_Z_BUF = np.empty((RENDER_H, RENDER_W), dtype=np.float32)
 
 # Live Orthographic 3D Minimap resolution (includes east Finish Sanctuary)
+# 实时正交 3D 小地图分辨率（包含东侧终点小圣殿区域）
 MINI_W, MINI_H = 248, 150
 MINI_DISPLAY_W, MINI_DISPLAY_H = 248, 150
 mini_surface = pygame.Surface((MINI_W, MINI_H))
@@ -67,9 +71,11 @@ cached_mini_scaled = None
 mini_frame_counter = 0
 
 # Clipping, Texture & Lighting constants
+# 视锥近/远裁剪平面、纹理贴图尺寸与平行光光照常量
 NEAR_PLANE = 5.0
 FAR_PLANE_PERSP = 520.0
 FAR_PLANE_OVERHEAD = 680.0
+FAR_PLANE_CENTER = 1150.0
 FAR_PLANE_ORTHO = 1400.0
 SHADE_LEVELS = 16
 TEX_SIZE = 32
@@ -79,6 +85,7 @@ LIGHT_DIR = np.array([0.42, 0.82, 0.38], dtype=np.float32)
 LIGHT_DIR /= np.linalg.norm(LIGHT_DIR)
 
 # Colors
+# 基础颜色常量定义
 WHITE = (255, 255, 255)
 GOLD = (255, 195, 30)
 SKY_COLOR = np.array([128, 192, 235], dtype=np.uint8)
@@ -93,6 +100,7 @@ FIREWORK_COLORS = [
 
 # =========================================================
 # SAFE FONT LOADER (Avoids Windows SysFont registry crash)
+# 安全字体加载器（直接读取系统字体路径，避免 Windows 下 SysFont 扫描注册表崩溃）
 # =========================================================
 def get_safe_font(size, bold=False):
     candidates = (
@@ -113,17 +121,21 @@ small_font = get_safe_font(16, bold=False)
 
 # =========================================================
 # GAMEPLAY CONSTANTS (1 cell = 50 world units; scaled equivalents documented)
+# 游戏核心物理与玩法常量（1 个迷宫格 = 50 世界单位；所有尺寸与速度均按此比例换算）
 # =========================================================
 BALL_RADIUS = 11.0
 BALL_DIAMETER = BALL_RADIUS * 2.0
 BALL_SPEED = 230.0
 
 # Explicit Euler vertical physics jump (Section 11.3)
+# 显式欧拉法垂直跳跃物理参数（对应实验报告第 11.3 节）
 GROUND_Y = 8.5
 JUMP_COOLDOWN = 0.45
 JUMP_BUFFER_TIME = 0.14
 GRAVITY = 560.0        # Snappy gravity arc so jumps feel responsive without floating
+                       # 紧凑的重力加速度，使跳跃抛物线干脆利落、不会发飘
 JUMP_VELOCITY = 225.0  # Max rise ~45.2 units, flight ~0.80s (clears birds reliably)
+                       # 初始起跳速度（最大高度约 45.2 单位，滞空约 0.80 秒，可稳定越过巡逻乌鸦）
 jump_y_offset = 0.0
 vertical_vel = 0.0
 jump_cooldown = 0.0
@@ -135,6 +147,7 @@ water_holes = []
 water_hole_cells = set()
 
 ENEMY_RADIUS = 6.8     # Tightened core torso radius (excludes decorative wingtips/beak)
+                       # 收紧的乌鸦核心躯干碰撞半径（不包含装饰性的翼尖与鸟喙，避免擦边误判）
 ENEMY_SPEED = 75.0
 ENEMY_FLIGHT_Y = 15.5
 CROW_STUN_DURATION = 4.5
@@ -158,6 +171,7 @@ START_CELL = (0, ROWS // 2)
 FINISH_CELL = (COLS - 1, ROWS // 2)
 
 # Enclosed Finish Sanctuary Courtyard Geometry (East of FINISH_CELL)
+# 封闭式终点小圣殿庭院几何边界（位于迷宫终点格 FINISH_CELL 东侧外延）
 SANCTUARY_X0 = MAZE_WIDTH
 SANCTUARY_X1 = MAZE_WIDTH + 110.0
 SANCTUARY_Z_CENTER = FINISH_CELL[1] * CELL + CELL * 0.5
@@ -185,19 +199,27 @@ hero_yaw = math.pi * 0.5
 hero_moving = False
 
 # Playable 3D Protagonist Models (Press 'C' to switch)
+# 可切换的 3D 主角角色模型列表（按 'C' 键循环切换：虫子、机器人、坦克、火龙、飞碟）
 HERO_NAMES = ["WORM", "ROBOT", "TANK", "DRAGON", "UFO"]
 hero_index = 0
 
 # Hero Right-Click Combat Abilities State
+# 主角鼠标右键专属战斗技能状态与射程参数
 TANK_MAX_RANGE = 175.0    # ~3.5 maze cells forward
+                          # 坦克主炮最大射程（向前约 3.5 个迷宫格）
 DRAGON_MAX_RANGE = 155.0  # ~3.1 maze cells forward
+                          # 火龙吐息最大射程（向前约 3.1 个迷宫格）
 UFO_MAX_RANGE = 180.0     # ~3.6 maze cells forward
+                          # 飞碟汇聚激光最大射程（向前约 3.6 个迷宫格）
 
 ability_cooldown = 0.0
 tank_recoil = 0.0
 tank_shells = []          # Active flying 3D cannon shells
+                          # 当前飞行中的 3D 坦克炮弹列表
 dragon_breath_timer = 0.0 # Active dragon fire breath duration
+                          # 飞龙火焰吐息剩余持续时间
 ufo_laser_timer = 0.0     # Active UFO converging laser duration
+                          # 飞碟多光球汇聚激光剩余持续时间
 
 SILVER_VALUE = 50
 GOLD_VALUE = 100
@@ -217,27 +239,41 @@ victory_timer = 0.0
 victory_volley_stage = 0
 
 # Camera & Projection Controls (Section 7.5)
-# Presets: 0 = Orbit 3rd-Person, 1 = Elevated Overview, 2 = 1st-Person, 3 = Fixed Behind-Back 3rd-Person
-camera_preset = 0
+# 相机视角与投影模式控制（对应实验报告第 7.5 节）
+# Presets: 0 = Orbit 3rd-Person, 1 = Elevated Overview, 2 = 1st-Person, 3 = Fixed Behind-Back 3rd-Person, 4 = Centered Overview
+# 视角预设编号：0 = 自由环绕第三人称，1 = 钳制高空俯瞰，2 = 第一人称视角，3 = 固定追尾第三人称，4 = 全局正中对称视角
+camera_preset = 4          # Default centered overview so the full garden maze sits squarely in the center
+                           # 默认开启全局正中视角，让整个花园迷宫完整居中显示，避免边缘留白
 is_perspective = True      # Toggled by 'P' key while preserving camera aim
+                           # 按 'P' 键在透视投影与正交投影间切换（保持相机瞄准目标点不变）
 camera_yaw = 0.0           # Q/E orbit azimuth
+                           # Q/E 键控制的环绕方位角
 camera_pitch_offset = 0.0  # I/K elevation angle offset (clamped)
+                           # I/K 键控制的俯仰角偏移量（已限制安全范围）
 camera_zoom = 1.0          # Mouse wheel / - / = zoom scale (clamped)
+                           # 鼠标滚轮或 - / = 键控制的缩放倍率（已限制安全范围）
 
 # Debug Views (Section 14.3): 0 = Normal, 1 = Wireframe, 2 = Face Normals, 3 = Z-Buffer Depth
+# 调试视图模式（对应第 14.3 节）：0 = 正常光照着色，1 = 线框模式，2 = 面法线 RGB 可视化，3 = Z-Buffer 深度图
 debug_mode = 0
 show_colliders = False     # F4 toggle
+                           # F4 键开关地面精确碰撞体轮廓线叠加显示
 
 # Part B Graphics Extensions (Section 15)
+# Part B 图形学扩展功能（对应第 15 节）
 bilinear_filtering = False  # T key toggle: Nearest-Neighbor vs Bilinear Texture Sampling
+                            # T 键切换：最近邻点采样 vs 双线性纹理过滤采样
 fog_enabled = False         # G key toggle: Z-Buffer Atmospheric Depth Fog
+                            # G 键切换：基于 Z-Buffer 深度的大气距离雾效
 
 # Frame stats
+# 单帧渲染耗时与可见三角形数量统计
 last_render_ms = 0.0
 last_tri_count = 0
 
 # =========================================================
 # 1. 3D LINEAR ALGEBRA & TRANSFORMATION MATRICES (NumPy)
+# 1. 3D 线性代数与齐次坐标变换矩阵库（基于 NumPy 实现）
 # =========================================================
 def mat_identity():
     return np.eye(4, dtype=np.float32)
@@ -274,7 +310,10 @@ def mat_rotate_z(rad):
     return M
 
 def mat_beam_segment(p0, p1, thickness):
-    """Builds a 4x4 transform aligning a unit cube [1x1x1] along 3D segment p0 -> p1."""
+    """
+    Builds a 4x4 transform aligning a unit cube [1x1x1] along 3D segment p0 -> p1.
+    构建一个 4x4 变换矩阵，将单位立方体 [1x1x1] 拉伸并旋转对齐到 3D 空间线段 p0 -> p1（用于激光束与能量栅栏）。
+    """
     diff = p1 - p0
     length = float(np.linalg.norm(diff))
     if length < 1e-4:
@@ -333,6 +372,7 @@ def mat_orthographic(left, right, bottom, top, near, far):
 
 # =========================================================
 # 2. PROCEDURAL 32x32 TEXTURES & PRE-BAKED SHADING LUTs (Pillow)
+# 2. 程序化生成 32x32 纹理贴图与预烘焙明暗查找表 LUT（使用 Pillow 绘图）
 # =========================================================
 def build_lit_texture_lut(pil_img, levels=SHADE_LEVELS):
     base = np.asarray(pil_img, dtype=np.float32)
@@ -368,7 +408,10 @@ def generate_smooth_grass_texture(size=TEX_SIZE):
     return build_lit_texture_lut(img)
 
 def generate_sanctuary_carpet_texture(size=TEX_SIZE):
-    """Ceremonial royal crimson-and-gold tile carpet for the Finish Sanctuary."""
+    """
+    Ceremonial royal crimson-and-gold tile carpet for the Finish Sanctuary.
+    为终点小圣殿生成带有金色菱形纹样的皇家红金仪式地毯纹理。
+    """
     img = Image.new("RGB", (size, size), (146, 26, 42))
     draw = ImageDraw.Draw(img)
     draw.rectangle([0, 0, size - 1, size - 1], outline=(235, 188, 52), width=2)
@@ -411,6 +454,7 @@ TEX_START_LUT = generate_start_flag_texture(TEX_SIZE)
 
 # =========================================================
 # 3. 3D GEOMETRY & MESH BUILDERS (Vertices, Edges, Faces)
+# 3. 3D 几何体与三角网格构建器（包含顶点坐标、UV 纹理坐标、三角面片与预计算法线）
 # =========================================================
 class Mesh:
     def __init__(self, vertices, faces, uvs=None, tex_lut=None, base_color=(200, 200, 200),
@@ -428,7 +472,9 @@ class Mesh:
         self.is_static = is_static
         self.bounding_pad = bounding_pad
         self.cell_bounds = cell_bounds  # Optional (N_faces, 4) int32 array: [r0, r1, c0, c1]
+                                        # 可选的网格单元边界数组 [起始行, 结束行, 起始列, 结束列]，用于 2D 遮挡剔除
         self.face_colors = face_colors  # Optional (N_faces, 3) uint8 array for batched multi-color meshes
+                                        # 可选的逐面片独立颜色数组，用于合批渲染不同颜色的粒子
 
         if len(self.faces) > 0:
             w0 = self.vertices[self.faces[:, 0]]
@@ -479,7 +525,10 @@ def create_box_data(cx, cy, cz, sx, sy, sz, uv_x=1.0, uv_y=1.0):
     return verts, uvs, faces
 
 def create_full_box_mesh(sx, sy, sz, base_color=(200, 200, 200), unlit=False):
-    """6-sided closed box mesh (includes bottom face for elevated beams/projectiles)."""
+    """
+    6-sided closed box mesh (includes bottom face for elevated beams/projectiles).
+    完整六面封闭长方体网格（包含底面，用于悬空光束、能量栅栏与礼炮炮管）。
+    """
     hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
     verts = np.array([
         [-hx, -hy,  hz], [ hx, -hy,  hz], [ hx,  hy,  hz], [-hx,  hy,  hz],
@@ -564,7 +613,10 @@ def create_double_sided_flag_mesh(width=24.0, height=16.0, cols=4, tex_lut=None)
     return Mesh(verts, faces, uvs, tex_lut=tex_lut, unlit=True)
 
 def create_textured_ground_mesh(width, height, tile_size=150.0, tex_lut=TEX_GRASS_LUT):
-    """Creates spatially-cullable, lit & Pillow-textured grass ground tiles with cell bounds."""
+    """
+    Creates spatially-cullable, lit & Pillow-textured grass ground tiles with cell bounds.
+    创建支持空间视锥剔除、带光照与 Pillow 草地纹理的分块地面网格（附带迷宫格边界索引）。
+    """
     t_cols = int(math.ceil(width / tile_size))
     t_rows = int(math.ceil(height / tile_size))
     verts, uvs, faces, cell_bounds = [], [], [], []
@@ -602,7 +654,10 @@ def create_textured_ground_mesh(width, height, tile_size=150.0, tex_lut=TEX_GRAS
     )
 
 def create_sanctuary_floor_mesh():
-    """Creates ceremonial royal carpet floor for the east Finish Sanctuary."""
+    """
+    Creates ceremonial royal carpet floor for the east Finish Sanctuary.
+    为东侧终点小圣殿创建皇家红金仪式地毯地面网格。
+    """
     verts = np.array([
         [SANCTUARY_X0, 0.2, SANCTUARY_Z1],
         [SANCTUARY_X1, 0.2, SANCTUARY_Z1],
@@ -625,18 +680,28 @@ def create_sanctuary_floor_mesh():
     )
 
 def create_clean_minimap_ground(width, height):
-    """Solid low-noise deep forest-green 3D ground plane for high-contrast orthographic minimap."""
+    """
+    Solid low-noise deep forest-green 3D ground plane for high-contrast orthographic minimap.
+    为右上角正交小地图创建低噪点深森林绿地面，确保高对比度清晰显示。
+    """
     verts = [[0.0, 0.0, height], [width, 0.0, height], [width, 0.0, 0.0], [0.0, 0.0, 0.0]]
     faces = [[0, 1, 2], [0, 2, 3]]
     return Mesh(verts, faces, base_color=(32, 86, 42), unlit=True, is_static=True)
 
 def create_minimap_hero_arrow():
-    """Crisp 3D directional chevron marker rendered above the protagonist on the orthographic minimap."""
+    """
+    Crisp 3D directional chevron marker rendered above the protagonist on the orthographic minimap.
+    在小地图主角头顶上方渲染的 3D 方向箭头标记，清晰指示当前朝向。
+    """
     verts = [
         [0.0, 0.0, 24.0],    # Nose tip (+Z forward)
+                             # 箭头前端尖角（+Z 前进方向）
         [16.0, 0.0, -14.0],  # Right wing
+                             # 箭头右翼
         [0.0, 0.0, -6.0],    # Tail notch
+                             # 箭头尾部内凹点
         [-16.0, 0.0, -14.0], # Left wing
+                             # 箭头左翼
     ]
     faces = [
         [0, 1, 2],
@@ -645,6 +710,7 @@ def create_minimap_hero_arrow():
     return Mesh(verts, faces, base_color=(65, 245, 255), unlit=True)
 
 # Ground & Environment Meshes
+# 地面、水坑与脚底阴影网格实例化
 GROUND_MESH = create_textured_ground_mesh(MAZE_WIDTH, MAZE_HEIGHT, tile_size=150.0, tex_lut=TEX_GRASS_LUT)
 SANCTUARY_FLOOR_MESH = create_sanctuary_floor_mesh()
 MINIMAP_GROUND_MESH = create_clean_minimap_ground(MAZE_WIDTH, MAZE_HEIGHT)
@@ -653,6 +719,7 @@ WATER_DISC_MESH = create_disc_mesh(WATER_HOLE_RADIUS + 2.0, segments=10, tex_lut
 SHADOW_DISC_MESH = create_disc_mesh(11.0, segments=8, base_color=(24, 64, 28), unlit=True)
 
 # Finish Sanctuary Architectural & Interactive Meshes
+# 终点小圣殿建筑与交互机关网格（入口水晶柱、能量激光闸门、四苹果共鸣底座、角落礼炮台）
 PYLON_BASE_MESH = create_box_mesh(9.0, 5.0, 9.0, tex_lut=TEX_STONE_LUT)
 PYLON_SHAFT_MESH = create_box_mesh(5.5, 28.0, 5.5, tex_lut=TEX_STONE_LUT)
 PYLON_CAP_MESH = create_box_mesh(8.5, 3.5, 8.5, base_color=(215, 175, 65))
@@ -671,6 +738,7 @@ CANNON_BARREL_MESH = create_full_box_mesh(4.6, 4.6, 14.0, base_color=(212, 165, 
 CANNON_RING_MESH = create_full_box_mesh(5.4, 5.4, 2.2, base_color=(255, 215, 75), unlit=True)
 
 # Character 0: Garden Worm
+# 主角 0：花园小虫（四节球形体节 + 双眼）
 WORM_BODY_MESHES = [
     create_sphere_mesh(6.5, stacks=3, slices=5, base_color=(35, 130, 35)),
     create_sphere_mesh(7.5, stacks=3, slices=5, base_color=(48, 160, 48)),
@@ -681,6 +749,7 @@ HERO_EYE_WHITE = create_sphere_mesh(2.5, stacks=3, slices=5, base_color=(255, 25
 HERO_EYE_PUPIL = create_sphere_mesh(1.25, stacks=3, slices=4, base_color=(12, 12, 18), unlit=True)
 
 # Character 1: Mecha Cube-Bot
+# 主角 1：机甲方块机器人（躯干、头部、护目镜、摆动手臂、底部推进器与天线）
 BOT_TORSO_MESH = create_box_mesh(14.0, 13.0, 12.0, base_color=(65, 185, 225))
 BOT_HEAD_MESH = create_box_mesh(12.5, 10.5, 11.5, base_color=(215, 225, 235))
 BOT_VISOR_MESH = create_box_mesh(9.5, 3.2, 1.5, base_color=(255, 165, 25), unlit=True)
@@ -689,6 +758,7 @@ BOT_THRUSTER_MESH = create_box_mesh(9.0, 3.5, 9.0, base_color=(255, 120, 30), un
 BOT_ANTENNA_MESH = create_box_mesh(1.8, 5.5, 1.8, base_color=(255, 70, 70), unlit=True)
 
 # Character 2: Mini Tracked Tank
+# 主角 2：迷你履带坦克（车体、双侧履带与负重轮、可旋转炮塔、后坐力炮管与炮弹）
 TANK_HULL_MESH = create_box_mesh(13.5, 6.2, 18.5, base_color=(92, 142, 74))
 TANK_TREAD_MESH = create_box_mesh(3.6, 5.6, 20.5, base_color=(36, 40, 46))
 TANK_WHEEL_MESH = create_box_mesh(4.1, 2.3, 2.3, base_color=(135, 142, 124))
@@ -699,6 +769,7 @@ TANK_MUZZLE_MESH = create_box_mesh(2.9, 2.9, 2.2, base_color=(255, 145, 35), unl
 TANK_SHELL_MESH = create_sphere_mesh(3.4, stacks=3, slices=6, base_color=(255, 185, 45), unlit=True)
 
 # Character 3: Mini Fire Dragon
+# 主角 3：迷你喷火龙（身躯、背棘、火焰尾巴、龙角、扇动双翼与火球吐息）
 DRAGON_BODY_MESH = create_sphere_mesh(9.2, stacks=3, slices=6, base_color=(232, 74, 42))
 DRAGON_BELLY_MESH = create_sphere_mesh(7.0, stacks=3, slices=5, base_color=(255, 208, 95))
 DRAGON_HEAD_MESH = create_sphere_mesh(6.8, stacks=3, slices=6, base_color=(242, 84, 50))
@@ -713,6 +784,7 @@ DRAGON_BREATH_CORE_MESH = create_sphere_mesh(3.2, stacks=3, slices=5, base_color
 DRAGON_BREATH_OUTER_MESH = create_sphere_mesh(4.4, stacks=3, slices=5, base_color=(255, 95, 30), unlit=True)
 
 # Character 4: Mini Alien UFO
+# 主角 4：外星小飞碟（碟身、透明舱盖、绿色外星驾驶员、6 颗环绕能量球与汇聚激光束）
 UFO_SAUCER_MESH = create_sphere_mesh(12.2, stacks=3, slices=8, base_color=(178, 192, 212))
 UFO_COLLAR_MESH = create_sphere_mesh(7.6, stacks=3, slices=7, base_color=(68, 82, 102))
 UFO_BEAM_MESH = create_sphere_mesh(6.2, stacks=3, slices=6, base_color=(65, 238, 255), unlit=True)
@@ -731,6 +803,7 @@ UFO_MAIN_BEAM_OUTER = create_full_box_mesh(1.0, 1.0, 1.0, base_color=(45, 225, 2
 UFO_MAIN_BEAM_CORE = create_full_box_mesh(1.0, 1.0, 1.0, base_color=(235, 255, 255), unlit=True)
 
 # Collectibles, Enemies & Props
+# 收集物（红/金苹果）、敌人（巡逻乌鸦）与场景道具（起终点旗帜、3D 粒子）
 APPLE_RED_MESH = create_sphere_mesh(9.5, stacks=3, slices=6, base_color=(225, 38, 42))
 APPLE_GOLD_MESH = create_sphere_mesh(10.2, stacks=3, slices=6, base_color=(255, 195, 25))
 APPLE_STEM_MESH = create_box_mesh(2.2, 6.0, 2.2, base_color=(95, 58, 25))
@@ -750,9 +823,13 @@ PARTICLE_MESH = create_box_mesh(3.2, 3.2, 3.2, base_color=(255, 200, 60), unlit=
 
 # =========================================================
 # 4. VECTORIZED PERSPECTIVE-CORRECT SOFTWARE RASTERIZER
+# 4. 向量化透视校正软件光栅化渲染管线（纯 NumPy 矩阵与重心坐标插值）
 # =========================================================
 def clip_triangle_near(v0, v1, v2, uv0, uv1, uv2, near_z=-NEAR_PLANE):
-    """Sutherland-Hodgman polygon clipping against view-space near plane z <= near_z."""
+    """
+    Sutherland-Hodgman polygon clipping against view-space near plane z <= near_z.
+    在观察空间（View Space）中执行 Sutherland-Hodgman 多边形近平面裁剪（防止靠近摄像机时三角形翻转畸变）。
+    """
     pts = [(v0, uv0), (v1, uv1), (v2, uv2)]
     out = []
     for i in range(3):
@@ -776,7 +853,10 @@ def clip_triangle_near(v0, v1, v2, uv0, uv1, uv2, near_z=-NEAR_PLANE):
     ]
 
 def sample_texture_bilinear(tex_slice, u_coords, v_coords):
-    """Part B Graphics Extension: Fast fixed-point bilinear filtering across 4 texels."""
+    """
+    Part B Graphics Extension: Fast fixed-point bilinear filtering across 4 texels.
+    Part B 图形学扩展：基于定点整数运算的 2x2 相邻纹素双线性纹理过滤采样。
+    """
     u_fp = (u_coords * (TEX_SIZE * 256.0) - 128.0).astype(np.int32)
     v_fp = (v_coords * (TEX_SIZE * 256.0) - 128.0).astype(np.int32)
     x0 = u_fp >> 8
@@ -820,6 +900,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
     n_verts = len(ones)
 
     # 1. View-Cone + Radius + 2D Maze Occlusion Pre-Culling + Indexed Subset Transform
+    # 1. 视锥张角 + 半径距离 + 2D 迷宫墙体遮挡预剔除，并仅对可见子集顶点做矩阵变换
     if mesh.is_static and cull_info is not None:
         eye_x, eye_z, fwd_x, fwd_z, max_r, cos_cone, vis_cells = cull_info
         pad = mesh.bounding_pad
@@ -848,6 +929,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
         face_cols_sub = mesh.face_colors[spatial_mask] if mesh.face_colors is not None else None
 
         # Transform ONLY vertices referenced by spatially visible triangles
+        # 仅对通过空间剔除的可见三角形所引用的顶点执行矩阵变换，大幅减少计算量
         used_v = np.zeros(n_verts, dtype=bool)
         used_v[faces] = True
         ones_sub = ones[used_v]
@@ -899,6 +981,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
                 shade_indices = np.clip(((intensities - 0.28) / 0.72 * (SHADE_LEVELS - 1)).astype(np.int32), 0, SHADE_LEVELS - 1)
 
     # 2. View-space depth range culling
+    # 2. 观察空间 Z 深度范围剔除（过滤掉完全在近平面之前或远平面之外的三角形）
     fv0 = v_view[faces[:, 0]]
     fv1 = v_view[faces[:, 1]]
     fv2 = v_view[faces[:, 2]]
@@ -912,6 +995,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
     crossing = in_z & (z_max > -NEAR_PLANE)
 
     # 3. Project vertices from Clip -> NDC -> Screen space
+    # 3. 齐次除法与视口映射：裁剪空间 (Clip) -> 归一化设备坐标 (NDC) -> 屏幕像素坐标
     W_half = 0.5 * W
     H_half = 0.5 * H
     inv_w = 1.0 / np.where(np.abs(v_clip[:, 3]) < 1e-5, 1e-5, v_clip[:, 3])
@@ -927,6 +1011,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
         sx2, sy2 = sx[f_sub[:, 2]], sy[f_sub[:, 2]]
 
         # 4. Back-face culling & 2D screen frustum culling
+        # 4. 屏幕空间有向面积背面剔除（Back-face Culling）与 2D 屏幕边界包围盒裁剪
         area2 = (sx1 - sx0) * (sy2 - sy0) - (sy1 - sy0) * (sx2 - sx0)
         vis = (
             (area2 < -1.0)
@@ -983,6 +1068,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
             return
 
         # Coarse-Z Bounding-Box Early Reject
+        # 包围盒粗粒度 Z-Buffer 提前拒绝（若整个三角形最近深度都远于当前深度缓冲最大值，则直接跳过光栅化）
         z_slice = z_buf[by0:by1 + 1, bx0:bx1 + 1]
         tri_z_min = z0 if z0 < z1 else z1
         if z2 < tri_z_min:
@@ -995,6 +1081,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
         inv_a2 = 1.0 / a2
 
         # Separable 1D -> 2D Linear Barycentric Coordinates
+        # 可分离 1D -> 2D 广播加速的线性重心坐标计算
         w0_x = ((y1 - y2) * inv_a2) * xs
         w0_y = ((x2 - x1) * inv_a2) * ys + ((x1 * y2 - y1 * x2) * inv_a2)
         w0_b = w0_x[None, :] + w0_y[:, None]
@@ -1012,6 +1099,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
             return
 
         # Separable Z-buffer depth interpolation
+        # 可分离 1D -> 2D 的 Z-Buffer 深度值高速插值与深度测试
         dz0 = z0 - z2
         dz1 = z1 - z2
         z_x = w0_x * dz0 + w1_x * dz1
@@ -1105,6 +1193,7 @@ def render_mesh(mesh, model_mat, view_mat, proj_mat, color_buf, z_buf, xs_grid, 
 
 # =========================================================
 # 5. MAZE GENERATION, COLLINEAR WALL MERGING & 2D DDA VISIBILITY
+# 5. 递归回溯迷宫生成、共线墙体几何合并优化与 2D DDA 视线可见性预剔除
 # =========================================================
 DIRECTIONS = {
     "N": (0, -1, "S"),
@@ -1133,6 +1222,7 @@ def generate_maze():
     while stack:
         x, y = stack[-1]
         # Treat FINISH_CELL as a degree-1 leaf dead-end so no apples spawn behind it
+        # 将终点格 FINISH_CELL 设为度为 1 的死胡同末端，确保不会在终点后方生成苹果
         if (x, y) == FINISH_CELL:
             stack.pop()
             continue
@@ -1152,7 +1242,10 @@ def generate_maze():
     maze[FINISH_CELL[1]][FINISH_CELL[0]]["walls"]["E"] = False
 
 def build_merged_maze_mesh(wall_thickness=WALL_THICKNESS, tex_lut=TEX_STONE_LUT, base_color=(200, 200, 200), unlit=False):
-    """Merges contiguous collinear maze wall segments + encloses the east Finish Sanctuary."""
+    """
+    Merges contiguous collinear maze wall segments + encloses the east Finish Sanctuary.
+    将同一条直线上的连续迷宫墙段合并为单个长方体网格以减少面片数，并构建东侧终点小圣殿的三面封闭外墙。
+    """
     all_v, all_uv, all_f, all_bounds = [], [], [], []
     offset = 0
     cy = WALL_HEIGHT * 0.5
@@ -1225,6 +1318,7 @@ def build_merged_maze_mesh(wall_thickness=WALL_THICKNESS, tex_lut=TEX_STONE_LUT,
             r += 1
 
     # Enclosing 3-walled Finish Sanctuary Courtyard outside the East Exit
+    # 在迷宫东侧出口外构建三面实体石墙合围的“终点小圣殿”庭院（北墙、南墙、正东封底墙）
     sanc_depth = SANCTUARY_X1 - SANCTUARY_X0
     sanc_width = SANCTUARY_Z1 - SANCTUARY_Z0
     sanc_cx = (SANCTUARY_X0 + SANCTUARY_X1) * 0.5
@@ -1234,16 +1328,19 @@ def build_merged_maze_mesh(wall_thickness=WALL_THICKNESS, tex_lut=TEX_STONE_LUT,
     sanc_bound = [sr0, sr1, COLS - 2, COLS]
 
     # North Sanctuary Wall
+    # 小圣殿北侧石墙
     v, uv, f = create_box_data(sanc_cx, cy, SANCTUARY_Z0, sanc_depth + wall_thickness, WALL_HEIGHT, wall_thickness, uv_x=4.4, uv_y=1.0)
     all_v.append(v); all_uv.append(uv); all_f.append(f + offset); offset += len(v)
     all_bounds.extend([sanc_bound] * len(f))
 
     # South Sanctuary Wall
+    # 小圣殿南侧石墙
     v, uv, f = create_box_data(sanc_cx, cy, SANCTUARY_Z1, sanc_depth + wall_thickness, WALL_HEIGHT, wall_thickness, uv_x=4.4, uv_y=1.0)
     all_v.append(v); all_uv.append(uv); all_f.append(f + offset); offset += len(v)
     all_bounds.extend([sanc_bound] * len(f))
 
     # East Back Sanctuary Wall
+    # 小圣殿正东封底石墙（彻底防止角色走出地图边界外）
     v, uv, f = create_box_data(SANCTUARY_X1, cy, sanc_cz, wall_thickness, WALL_HEIGHT, sanc_width + wall_thickness, uv_x=6.0, uv_y=1.0)
     all_v.append(v); all_uv.append(uv); all_f.append(f + offset); offset += len(v)
     all_bounds.extend([sanc_bound] * len(f))
@@ -1261,7 +1358,10 @@ def build_merged_maze_mesh(wall_thickness=WALL_THICKNESS, tex_lut=TEX_STONE_LUT,
     )
 
 def compute_visible_cells_2d(eye_x, eye_z, fwd_x, fwd_z, max_dist=460.0):
-    """2D DDA grid raycaster to mark maze cells unoccluded by solid stone walls."""
+    """
+    2D DDA grid raycaster to mark maze cells unoccluded by solid stone walls.
+    使用 2D DDA 网格光线投射算法，提前标记未被石墙遮挡的可见迷宫格子（显著提升第一人称与低视角渲染帧率）。
+    """
     vis = np.zeros((ROWS, COLS), dtype=bool)
     c0 = max(0, min(COLS - 1, int(eye_x // CELL)))
     r0 = max(0, min(ROWS - 1, int(eye_z // CELL)))
@@ -1272,6 +1372,7 @@ def compute_visible_cells_2d(eye_x, eye_z, fwd_x, fwd_z, max_dist=460.0):
                 vis[rr, cc] = True
 
     # Ensure Finish Sanctuary cells stay visible whenever standing near or inside it
+    # 当玩家靠近或进入终点小圣殿区域时，强制保持小圣殿所在格网始终可见
     if eye_x >= MAZE_WIDTH - 2.5 * CELL:
         vis[max(0, FINISH_CELL[1] - 2):min(ROWS, FINISH_CELL[1] + 3), max(0, COLS - 2):COLS] = True
 
@@ -1338,7 +1439,10 @@ def get_minimap_matrices():
     return V_mini, P_mini, P_mini @ V_mini
 
 def build_minimap_static_cache():
-    """Renders a high-contrast 3D orthographic maze + sanctuary cache once per level (0 ms/frame overhead)."""
+    """
+    Renders a high-contrast 3D orthographic maze + sanctuary cache once per level (0 ms/frame overhead).
+    每关仅在初始化时预渲染一次高对比度 3D 正交小地图静态底图（包含迷宫墙体与小圣殿地面），每帧复用零额外开销。
+    """
     global cached_mini_color, cached_mini_z, cached_mini_scaled
     V_mini, P_mini, vp_mini = get_minimap_matrices()
     cached_mini_color = np.empty((MINI_H, MINI_W, 3), dtype=np.uint8)
@@ -1359,7 +1463,10 @@ def cell_center(cell):
     return np.array([x * CELL + CELL / 2.0, y * CELL + CELL / 2.0], dtype=float)
 
 def get_finish_flag_pos():
-    """Returns exact 2D ground coordinates of the checkered finish flag inside the Finish Sanctuary."""
+    """
+    Returns exact 2D ground coordinates of the checkered finish flag inside the Finish Sanctuary.
+    返回终点小圣殿内部黑白格终点旗帜的精确 2D 地面碰撞中心坐标。
+    """
     return np.array([SANCTUARY_X1 - 24.0, SANCTUARY_Z_CENTER], dtype=float)
 
 def get_wall_rectangles():
@@ -1381,6 +1488,7 @@ def get_wall_rectangles():
                 walls.append(pygame.Rect(px - half, py + CELL - half, CELL + thickness, thickness))
 
     # Enclosed Finish Sanctuary 3 Outer Walls
+    # 为终点小圣殿的三面外围石墙添加 2D 碰撞矩形（防止角色走出地图外）
     sanc_depth = int(SANCTUARY_X1 - SANCTUARY_X0)
     sanc_width = int(SANCTUARY_Z1 - SANCTUARY_Z0)
     walls.append(pygame.Rect(int(SANCTUARY_X0) - half, int(SANCTUARY_Z0) - half, sanc_depth + thickness, thickness))
@@ -1411,7 +1519,10 @@ def circle_hits_wall(pos, radius):
     return False
 
 def compute_forward_wall_limit(wx, wz, fwd_x, fwd_z, max_range):
-    """Clips forward weapon beams/flames at the first solid maze or sanctuary wall encountered."""
+    """
+    Clips forward weapon beams/flames at the first solid maze or sanctuary wall encountered.
+    沿主角前方发射射线步进检测，在遇到第一堵迷宫石墙或圣殿能量闸门时截断激光/火焰射程（防止穿墙攻击）。
+    """
     dist = 6.0
     step = 4.0
     while dist <= max_range:
@@ -1440,6 +1551,7 @@ def move_player(direction, dt):
 
 # =========================================================
 # 6. GAME ENTITIES, 3D PARTICLES, WEAPON ABILITIES & CROW PHASING
+# 6. 游戏实体更新、3D 物理粒子系统、主角右键战斗技能与乌鸦相位化机制
 # =========================================================
 def add_particle(particle):
     particles.append(particle)
@@ -1508,7 +1620,10 @@ def create_firework_3d(pos_3d):
         })
 
 def fire_sanctuary_cannons():
-    """Fires celebratory 3D fireworks from both corner cannons inside the Finish Sanctuary."""
+    """
+    Fires celebratory 3D fireworks from both corner cannons inside the Finish Sanctuary.
+    触发终点小圣殿内两侧角落黄铜礼炮向空中喷射 3D 庆祝烟花。
+    """
     for cx, cz in CANNON_POSITIONS:
         create_firework_3d(np.array([cx - 6.0, 22.0, cz], dtype=np.float32))
 
@@ -1524,7 +1639,10 @@ def update_particles(dt):
     particles[:] = alive
 
 def stun_crow(enemy, hit_y=ENEMY_FLIGHT_Y):
-    """Puts a crow into an in-place ethereal phased state so the hero can pass through safely."""
+    """
+    Puts a crow into an in-place ethereal phased state so the hero can pass through safely.
+    将命中的乌鸦置入原地冰蓝半透明“相位虚化”定身状态（持续 4.5 秒），期间主角可安全穿过。
+    """
     was_active = enemy["stun_timer"] <= 0.0
     enemy["stun_timer"] = CROW_STUN_DURATION
     if was_active:
@@ -1535,7 +1653,10 @@ def stun_crow(enemy, hit_y=ENEMY_FLIGHT_Y):
         )
 
 def trigger_hero_right_click_ability():
-    """Fires hero-specific forward attack on Right Mouse Button (TANK, DRAGON, UFO)."""
+    """
+    Fires hero-specific forward attack on Right Mouse Button (TANK, DRAGON, UFO).
+    响应鼠标右键触发当前主角的专属攻击技能（坦克发射炮弹、火龙喷射烈焰、飞碟发射汇聚激光）。
+    """
     global ability_cooldown, tank_recoil, dragon_breath_timer, ufo_laser_timer
     if ability_cooldown > 0.0:
         return
@@ -1546,6 +1667,7 @@ def trigger_hero_right_click_ability():
 
     if hero_index == 2:
         # TANK: Fire forward cannon shell
+        # 坦克：触发炮管后坐力并向前发射一枚高速 3D 炮弹
         ability_cooldown = 0.60
         tank_recoil = 1.0
         muzzle_x = wx + fwd_x * 19.0
@@ -1566,6 +1688,7 @@ def trigger_hero_right_click_ability():
 
     elif hero_index == 3:
         # DRAGON: Breathe forward cone of fire
+        # 飞龙：向前喷吐锥形 3D 烈焰吐息
         ability_cooldown = 0.72
         dragon_breath_timer = 0.42
         mouth_x = wx + fwd_x * 14.0
@@ -1579,6 +1702,7 @@ def trigger_hero_right_click_ability():
 
     elif hero_index == 4:
         # UFO: Converging beams from 6 orbiting rim orbs -> merged forward laser beam
+        # 飞碟：碟身边缘 6 颗环绕光球向正前方焦点汇聚并合成高能激光束
         ability_cooldown = 0.82
         ufo_laser_timer = 0.45
         focus_x = wx + fwd_x * 20.0
@@ -1591,7 +1715,10 @@ def trigger_hero_right_click_ability():
         )
 
 def check_forward_beam_hits(wx, wz, fwd_x, fwd_z, eff_dist, half_width, beam_y):
-    """Checks if any active crow lies within a forward attack corridor [0, eff_dist]."""
+    """
+    Checks if any active crow lies within a forward attack corridor [0, eff_dist].
+    计算点到前方攻击射线走廊 [0, eff_dist] 的垂直距离，判定火龙吐息或飞碟激光是否命中巡逻乌鸦。
+    """
     hit_radius = ENEMY_RADIUS + half_width
     hit_r_sq = hit_radius * hit_radius
     for enemy in enemies:
@@ -1624,6 +1751,7 @@ def update_hero_abilities(dt):
     fwd_z = math.cos(hero_yaw)
 
     # 1. Update flying Tank Cannon Shells
+    # 1. 逐子步更新飞行中的坦克炮弹，检测撞墙、到达最大射程或命中乌鸦后的范围爆炸
     alive_shells = []
     for shell in tank_shells:
         step_dist = shell["speed"] * dt
@@ -1667,6 +1795,7 @@ def update_hero_abilities(dt):
     tank_shells[:] = alive_shells
 
     # 2. Update Dragon Fire Breath stream
+    # 2. 更新飞龙火焰吐息的火焰粒子喷射与前方命中检测
     if dragon_breath_timer > 0.0:
         dragon_breath_timer = max(0.0, dragon_breath_timer - dt)
         if hero_index == 3:
@@ -1692,6 +1821,7 @@ def update_hero_abilities(dt):
                 })
 
     # 3. Update UFO Converging Laser Beam
+    # 3. 更新飞碟汇聚激光束的命中检测与末端电火花效果
     if ufo_laser_timer > 0.0:
         ufo_laser_timer = max(0.0, ufo_laser_timer - dt)
         if hero_index == 4:
@@ -1815,7 +1945,10 @@ def check_enemy_collision():
 
 medals = []
 def generate_medals():
-    """Generates 4 spatially dispersed apples (>=6 cells apart, away from spawn) so every apple is distinct."""
+    """
+    Generates 4 spatially dispersed apples (>=6 cells apart, away from spawn) so every apple is distinct.
+    生成 4 颗空间分散分布的苹果（3 颗红苹果 + 1 颗金苹果），强制两两间距至少 6～7 个格子且远离出生点，防止一次误吸多颗。
+    """
     global medals
     medals = []
     candidates = [
@@ -1874,10 +2007,12 @@ def update_medals(t_now):
             create_burst_particles([mx, 14.0, mz], burst_cols, count=22, speed_min=40.0, speed_max=135.0, gravity=90.0)
 
             # Light up corresponding resonance pedestal inside the Finish Sanctuary
+            # 同步点亮终点小圣殿内对应编号的苹果共鸣底座，并产生粒子爆闪
             px, pz = PEDESTAL_POSITIONS[medal["pedestal_idx"]]
             create_burst_particles([px, 21.0, pz], burst_cols, count=14, speed_min=25.0, speed_max=80.0, gravity=45.0)
 
             # Unlock the Sanctuary Energy Gate when all 4 apples are collected
+            # 当集齐全部 4 颗苹果时，炸裂消散入口能量激光闸门并敞开小圣殿大门
             if collected_medals == TOTAL_MEDALS:
                 finish_locked_hint = False
                 create_burst_particles(
@@ -1947,6 +2082,7 @@ def check_finish(dt):
 
     if collected_medals < TOTAL_MEDALS:
         # Show locked hint when standing right outside the Sanctuary Energy Gate
+        # 当未集齐 4 颗苹果且玩家站在小圣殿能量闸门外时，在顶部横幅显示提示信息
         gate_pos = np.array([SANCTUARY_X0 - 14.0, SANCTUARY_Z_CENTER], dtype=float)
         finish_locked_hint = (np.linalg.norm(position - gate_pos) < 24.0)
     else:
@@ -1959,9 +2095,13 @@ def check_finish(dt):
 
 # =========================================================
 # 7. CAMERA SETUP & SYNCHRONIZED FOG / FAR-PLANE CURVE
+# 7. 多视角相机系统（5 种预设 + 透视/正交切换）与同步雾效裁剪曲线
 # =========================================================
 def compute_fog_range(aim_dist, zoom, persp_mode):
-    """Synchronized fog range so subtle mist starts near the hero and hits 100% sky before far_d."""
+    """
+    Synchronized fog range so subtle mist starts near the hero and hits 100% sky before far_d.
+    计算与相机缩放和远裁剪面同步的雾效起止距离，使薄雾从主角周围渐起并在远裁剪面之前平滑融于天空背景。
+    """
     if persp_mode:
         fog_start = max(40.0, aim_dist - 55.0)
         fog_end = fog_start + (260.0 + 75.0 * zoom)
@@ -1978,6 +2118,7 @@ def get_camera_matrices(preset, persp_mode, aspect):
 
     if preset == 0:
         # Preset 1: Orbit 3rd-Person Follow Camera
+        # 预设 1（按 1 键）：自由环绕第三人称跟随相机（支持 Q/E 360° 旋转、I/K 俯仰与滚轮缩放）
         base_dist = 168.0 * camera_zoom
         base_h = (148.0 + camera_pitch_offset * 120.0) * camera_zoom
         base_h = max(35.0, min(420.0, base_h))
@@ -1997,19 +2138,22 @@ def get_camera_matrices(preset, persp_mode, aspect):
         cull = (float(eye[0]), float(eye[2]), fwd_x, fwd_z, max_r, 0.45, vis_cells) if persp_mode else None
 
     elif preset == 1:
-        # Preset 2: Elevated Garden Overview Camera
+        # Preset 2: Elevated Garden Overview Camera (clamped inside maze bounds to avoid empty outer margin)
+        # 预设 2（按 2 键）：高空俯瞰花园相机（钳制瞄准点在迷宫内侧，消除靠近西边缘时的墙外大片空白）
+        safe_wx = max(5.2 * CELL, min((COLS - 1.5) * CELL, wx))
+        safe_wz = max(3.5 * CELL, min((ROWS - 3.5) * CELL, wz))
         base_dist = 92.0 * camera_zoom
         base_h = (290.0 + camera_pitch_offset * 140.0) * camera_zoom
         base_h = max(110.0, min(560.0, base_h))
         eye = np.array([
-            wx + math.sin(camera_yaw) * base_dist,
+            safe_wx + math.sin(camera_yaw) * base_dist,
             base_h,
-            wz + math.cos(camera_yaw) * base_dist
+            safe_wz + math.cos(camera_yaw) * base_dist
         ], dtype=np.float32)
         target = np.array([
-            wx - math.sin(camera_yaw) * 14.0,
+            safe_wx - math.sin(camera_yaw) * 14.0,
             10.0,
-            wz - math.cos(camera_yaw) * 14.0
+            safe_wz - math.cos(camera_yaw) * 14.0
         ], dtype=np.float32)
         fov_deg = 58.0
         aim_dist = max(40.0, float(np.linalg.norm(target - eye)))
@@ -2021,6 +2165,7 @@ def get_camera_matrices(preset, persp_mode, aspect):
 
     elif preset == 2:
         # Preset 3: 1st-Person Camera
+        # 预设 3（按 3 键）：第一人称沉浸式迷宫视角（隐藏主角自身模型，启用 2D DDA 墙体遮挡剔除）
         fwd_x = math.sin(hero_yaw)
         fwd_z = math.cos(hero_yaw)
         eye = np.array([wx + fwd_x * 2.5, 15.0 + jh, wz + fwd_z * 2.5], dtype=np.float32)
@@ -2037,8 +2182,9 @@ def get_camera_matrices(preset, persp_mode, aspect):
         vis_cells = compute_visible_cells_2d(float(eye[0]), float(eye[2]), fwd_x, fwd_z, max_r) if (persp_mode and eye[1] < WALL_HEIGHT - 2.0) else None
         cull = (float(eye[0]), float(eye[2]), fwd_x, fwd_z, max_r, 0.50, vis_cells) if persp_mode else None
 
-    else:
+    elif preset == 3:
         # Preset 4: Fixed Behind-the-Back 3rd-Person Chase Camera
+        # 预设 4（按 4 键）：固定追尾第三人称越肩视角（相机始终锁定在主角正后方）
         fwd_x = math.sin(hero_yaw)
         fwd_z = math.cos(hero_yaw)
         base_dist = 48.0 * camera_zoom
@@ -2061,6 +2207,28 @@ def get_camera_matrices(preset, persp_mode, aspect):
         max_r = min(far_d * 0.96, fog_end + 10.0) if (fog_enabled and debug_mode == 0) else (far_d * 0.96)
         vis_cells = compute_visible_cells_2d(float(eye[0]), float(eye[2]), fwd_x, fwd_z, max_r) if (persp_mode and eye[1] < WALL_HEIGHT - 2.0) else None
         cull = (float(eye[0]), float(eye[2]), fwd_x, fwd_z, max_r, 0.45, vis_cells) if persp_mode else None
+
+    else:
+        # Preset 5: Centered Garden Overview Camera (symmetrically frames the entire maze + sanctuary)
+        # 预设 5（按 5 键）：全局正中对称俯瞰视角（锁定花园迷宫与终点小圣殿几何中心，铺满屏幕无空白）
+        world_cx = SANCTUARY_X1 * 0.5
+        world_cz = MAZE_HEIGHT * 0.5
+        base_dist = 155.0 * camera_zoom
+        base_h = (610.0 + camera_pitch_offset * 180.0) * camera_zoom
+        base_h = max(180.0, min(920.0, base_h))
+        eye = np.array([
+            world_cx + math.sin(camera_yaw) * base_dist,
+            base_h,
+            world_cz + math.cos(camera_yaw) * base_dist
+        ], dtype=np.float32)
+        target = np.array([world_cx, 10.0, world_cz], dtype=np.float32)
+        fov_deg = 58.0
+        aim_dist = max(40.0, float(np.linalg.norm(target - eye)))
+        _, fog_end, fog_far = compute_fog_range(aim_dist, camera_zoom, persp_mode)
+        far_d = max(FAR_PLANE_CENTER, fog_far) if persp_mode else FAR_PLANE_ORTHO
+        fwd_x, fwd_z = -math.sin(camera_yaw), -math.cos(camera_yaw)
+        max_r = min(far_d * 0.96, fog_end + 10.0) if (fog_enabled and debug_mode == 0) else (far_d * 0.96)
+        cull = (float(eye[0]), float(eye[2]), fwd_x, fwd_z, max_r, 0.0, None) if persp_mode else None
 
     V = mat_look_at(eye, target)
     if persp_mode:
@@ -2095,7 +2263,10 @@ def raycast_ground(mx, my, V, P, plane_y=12.0):
 
 def render_protagonist(wx, wz, jh, t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
                        is_minimap, wire_edges, normal_debug=False, is_persp=True, vp_mat=None):
-    """Renders the currently selected 3D playable protagonist character (plus 3D direction beacon on minimap)."""
+    """
+    Renders the currently selected 3D playable protagonist character (plus 3D direction beacon on minimap).
+    渲染当前选中的 3D 层次关节动画主角模型（若处于小地图模式，则在其上方渲染青色 3D 方向箭头）。
+    """
     if is_minimap:
         M_arrow = mat_translate(wx, 42.0, wz) @ mat_rotate_y(hero_yaw)
         return render_mesh(
@@ -2110,6 +2281,7 @@ def render_protagonist(wx, wz, jh, t_now, V, P, far_dist, color_buf, z_buf, xs_g
 
     if hero_index == 0:
         # 0: WORM (Garden Worm)
+        # 0：花园小虫（四节波浪蠕动体节 + 白色眼白与黑色瞳孔）
         M_root = mat_translate(wx, GROUND_Y + jh, wz) @ mat_rotate_y(hero_yaw)
         wiggle = math.sin(t_now * (13.0 if hero_moving else 6.0)) * (1.7 if hero_moving else 0.7)
         offsets = [
@@ -2129,6 +2301,7 @@ def render_protagonist(wx, wz, jh, t_now, V, P, far_dist, color_buf, z_buf, xs_g
 
     elif hero_index == 1:
         # 1: ROBOT (Mecha Cube-Bot)
+        # 1：机甲方块机器人（悬浮躯干、底部喷焰推进器、头部发光护目镜、天线与交替摆动手臂）
         hover = math.sin(t_now * 8.0) * 1.4
         M_root = mat_translate(wx, 10.5 + jh + hover, wz) @ mat_rotate_y(hero_yaw)
         tris += render_mesh(BOT_TORSO_MESH, M_root, V, P, color_buf, z_buf, xs_grid, ys_grid,
@@ -2150,6 +2323,7 @@ def render_protagonist(wx, wz, jh, t_now, V, P, far_dist, color_buf, z_buf, xs_g
 
     elif hero_index == 2:
         # 2: TANK (Mini Tracked Tank with Recoil Barrel)
+        # 2：迷你履带坦克（车体震动、双侧履带与负重轮、可旋转炮塔、后坐力收缩炮管与炮口制退器）
         rumble = math.sin(t_now * 28.0) * 0.35 if hero_moving else 0.0
         jump_pitch = -max(-0.22, min(0.22, vertical_vel * 0.001)) if jh > 0.2 else 0.0
         M_root = mat_translate(wx, 5.8 + jh + rumble, wz) @ mat_rotate_y(hero_yaw) @ mat_rotate_x(jump_pitch)
@@ -2176,6 +2350,7 @@ def render_protagonist(wx, wz, jh, t_now, V, P, far_dist, color_buf, z_buf, xs_g
 
     elif hero_index == 3:
         # 3: DRAGON (Mini Fire Dragon with Fire Breath)
+        # 3：迷你喷火龙（层级摆动的两段龙尾与尾焰、背棘、喷火抬头动作与扇动双翼）
         step_hop = abs(math.sin(t_now * 11.0)) * (2.2 if hero_moving else 0.5)
         M_root = mat_translate(wx, 9.2 + jh + step_hop, wz) @ mat_rotate_y(hero_yaw)
         tris += render_mesh(DRAGON_BODY_MESH, M_root, V, P, color_buf, z_buf, xs_grid, ys_grid,
@@ -2221,6 +2396,7 @@ def render_protagonist(wx, wz, jh, t_now, V, P, far_dist, color_buf, z_buf, xs_g
 
     else:
         # 4: UFO (Mini Alien Saucer with 6 Orbiting Energy Orbs)
+        # 4：外星小飞碟（倾斜悬浮碟身、驾驶舱绿色外星人、能量支架环与 6 颗公转彩色能量球）
         hover = math.sin(t_now * 7.5) * 1.8
         tilt_x = 0.16 if hero_moving else 0.0
         M_root = mat_translate(wx, 9.5 + jh + hover, wz) @ mat_rotate_y(hero_yaw) @ mat_rotate_x(tilt_x)
@@ -2253,7 +2429,10 @@ def render_protagonist(wx, wz, jh, t_now, V, P, far_dist, color_buf, z_buf, xs_g
 
 def render_hero_attack_effects(t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
                                normal_debug=False, is_persp=True, vp_mat=None):
-    """Renders active 3D Tank Cannon Shells, Dragon Fire Breath cones, and UFO Converging Lasers."""
+    """
+    Renders active 3D Tank Cannon Shells, Dragon Fire Breath cones, and UFO Converging Lasers.
+    渲染主角正在释放的 3D 武器特效：飞行中的坦克炮弹、飞龙双层火焰吐息与飞碟六光球汇聚激光束。
+    """
     tris = 0
     wx, wz = float(position[0]), float(position[1])
     jh = get_jump_height()
@@ -2261,6 +2440,7 @@ def render_hero_attack_effects(t_now, V, P, far_dist, color_buf, z_buf, xs_grid,
     fwd_z = math.cos(hero_yaw)
 
     # 1. Flying 3D Tank Shells
+    # 1. 渲染飞行中的 3D 坦克炮弹
     for shell in tank_shells:
         sx, sy, sz = float(shell["pos"][0]), float(shell["pos"][1]), float(shell["pos"][2])
         pulse = 1.0 + math.sin(t_now * 35.0) * 0.15
@@ -2269,6 +2449,7 @@ def render_hero_attack_effects(t_now, V, P, far_dist, color_buf, z_buf, xs_grid,
                             far_dist=far_dist, normal_debug=normal_debug, is_persp=is_persp, vp_mat=vp_mat)
 
     # 2. Dragon 3D Fire Breath Cones
+    # 2. 渲染飞龙双层（外橙红焰 + 内亮黄焰心）3D 火焰吐息锥体
     if dragon_breath_timer > 0.0 and hero_index == 3:
         mouth_x = wx + fwd_x * 13.5
         mouth_z = wz + fwd_z * 13.5
@@ -2299,6 +2480,7 @@ def render_hero_attack_effects(t_now, V, P, far_dist, color_buf, z_buf, xs_grid,
                 )
 
     # 3. UFO Converging Multi-Orb Laser Beam
+    # 3. 渲染飞碟 6 颗环绕光球射向聚焦节点的子光束，以及向前射出的双层主激光束
     if ufo_laser_timer > 0.0 and hero_index == 4:
         hover = math.sin(t_now * 7.5) * 1.8
         tilt_x = 0.16 if hero_moving else 0.0
@@ -2350,7 +2532,10 @@ def render_hero_attack_effects(t_now, V, P, far_dist, color_buf, z_buf, xs_grid,
 def render_sanctuary_props(t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
                            in_range_fn, is_minimap=False, wire_edges=None,
                            normal_debug=False, is_persp=True, vp_mat=None):
-    """Renders Twin Crystal Pylons, Energy Gate, 4 Apple Resonance Pedestals & Corner Cannons."""
+    """
+    Renders Twin Crystal Pylons, Energy Gate, 4 Apple Resonance Pedestals & Corner Cannons.
+    渲染终点小圣殿内部的四大交互机关：入口双柱水晶灯塔、状态切换能量激光闸门、四苹果共鸣底座与角落礼炮台。
+    """
     if not in_range_fn(SANCTUARY_X0 + 45.0, SANCTUARY_Z_CENTER):
         return 0
     if is_minimap:
@@ -2360,6 +2545,7 @@ def render_sanctuary_props(t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_
     unlocked = (collected_medals == TOTAL_MEDALS)
 
     # 1. Twin Entrance Crystal Pylons
+    # 1. 入口双柱状态水晶灯塔（未集齐时为警戒橙红慢速旋转，集齐后切换为翡翠绿高速旋转并飘出萤火粒子）
     crystal_col = (55, 255, 130) if unlocked else (255, 78, 42)
     crystal_spin = t_now * (4.6 if unlocked else 1.6)
     crystal_bob = math.sin(t_now * 4.5) * 1.4
@@ -2384,6 +2570,7 @@ def render_sanctuary_props(t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_
             create_spark((px, pz), y_height=43.0, color=(70, 255, 145))
 
     # 2. State-Switching Energy Laser Gate across the Sanctuary Doorway
+    # 2. 圣殿入口能量激光闸门（未集齐 4 颗苹果时升起三道棋盘格半透明能量光栅，可透过光栅看到内部机关）
     if not unlocked:
         gx = SANCTUARY_X0 + 2.0
         for ez in (SANCTUARY_Z_CENTER - 23.0, SANCTUARY_Z_CENTER + 23.0):
@@ -2400,6 +2587,7 @@ def render_sanctuary_props(t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_
                                     is_persp=is_persp, vp_mat=vp_mat, dither_phase=True)
 
     # 3. Four-Apple Resonance Pedestals
+    # 3. 四苹果共鸣底座（左右两侧对称摆放 4 座石质符文基座，吃到苹果后点亮符文并升起旋转迷你全息苹果）
     for idx_p, (ped_x, ped_z) in enumerate(PEDESTAL_POSITIONS):
         medal = medals[idx_p] if idx_p < len(medals) else None
         is_lit = bool(medal and medal["collected"])
@@ -2430,6 +2618,7 @@ def render_sanctuary_props(t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_
                                 far_dist=far_dist, normal_debug=normal_debug, is_persp=is_persp, vp_mat=vp_mat)
 
     # 4. Corner Celebration Cannons
+    # 4. 圣殿内侧两角黄铜礼炮台（斜向朝向圣殿中央上空，触碰终点旗帜时自动发射三轮庆祝礼花）
     for cx, cz in CANNON_POSITIONS:
         aim_yaw = math.atan2((SANCTUARY_X0 + 35.0) - cx, SANCTUARY_Z_CENTER - cz)
         tris += render_mesh(CANNON_BASE_MESH, mat_translate(cx, 2.75, cz), V, P, color_buf, z_buf, xs_grid, ys_grid,
@@ -2470,6 +2659,7 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
         return True
 
     # Batched Rippling 3D Water Holes (1 draw call for all visible holes)
+    # 批处理渲染所有可见的动态波纹水坑（合并为单次 Draw Call 以减少函数调用开销）
     vis_holes = [h for h in water_holes if in_range(float(h["pos"][0]), float(h["pos"][1]))]
     if vis_holes:
         n_h = len(vis_holes)
@@ -2495,6 +2685,7 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
                             use_bilinear=use_bilinear, is_persp=is_persp, vp_mat=vp_mat)
 
     # Start Flag & Sanctuary Checkered Finish Flag with Waving Cloth
+    # 渲染起点绿色三角旗与终点小圣殿内迎风正弦波浪飘动的黑白格终点旗帜
     start_x = 6.0
     start_z = START_CELL[1] * CELL + CELL * 0.5
     finish_x = SANCTUARY_X1 - 14.0
@@ -2531,6 +2722,7 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
                             use_bilinear=use_bilinear, is_persp=is_persp, vp_mat=vp_mat)
 
     # Sanctuary Interactive Props (Crystal Pylons, Energy Gate, Resonance Pedestals, Cannons)
+    # 渲染终点小圣殿内的所有交互机关道具
     tris += render_sanctuary_props(
         t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
         in_range, is_minimap=is_minimap, wire_edges=wire_edges,
@@ -2538,6 +2730,7 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
     )
 
     # Rotating & Bobbing 3D Apples
+    # 渲染上下悬浮并自转的 3D 红苹果与金苹果（附带果柄与绿叶）
     for medal in medals:
         if medal["collected"]:
             continue
@@ -2559,6 +2752,7 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
                                 far_dist=far_dist, normal_debug=normal_debug, is_persp=is_persp, vp_mat=vp_mat)
 
     # Patrolling 3D Birds (Normal solid dark feathers vs Hit Ethereal Phased state)
+    # 渲染低空巡逻 3D 乌鸦（正常状态为深色实体羽毛；被武器击中后切换为冰蓝棋盘格半透明相位定身状态）
     for enemy in enemies:
         bx, bz = float(enemy["pos"][0]), float(enemy["pos"][1])
         if not in_range(bx, bz):
@@ -2603,6 +2797,7 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
                             normal_debug=normal_debug, is_persp=is_persp, vp_mat=vp_mat, dither_phase=stunned)
 
     # Active 3D Protagonist (hidden only in 1st-Person main camera preset 2)
+    # 渲染当前操作主角（仅在主窗口第一人称视角 preset 2 下隐藏自身模型以避免遮挡视线）
     if is_minimap or camera_preset != 2:
         tris += render_protagonist(
             float(position[0]), float(position[1]), get_jump_height(),
@@ -2611,6 +2806,7 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
         )
 
     # Hero Right-Click Attack Effects (Tank Shell, Dragon Fire Breath, UFO Converging Laser)
+    # 渲染主角右键专属攻击特效
     if not is_minimap:
         tris += render_hero_attack_effects(
             t_now, V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
@@ -2618,6 +2814,7 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
         )
 
     # Batched 3D Particles (1 draw call for up to 220 Z-buffered particles)
+    # 批处理渲染所有可见的 3D 物理粒子（最多 220 个带深度测试的彩色方块粒子合并为 1 次 Draw Call）
     if not is_minimap and particles:
         vis_parts = [p for p in particles if in_range(float(p["pos"][0]), float(p["pos"][2]))]
         if vis_parts:
@@ -2645,7 +2842,10 @@ def render_dynamic_entities(V, P, far_dist, color_buf, z_buf, xs_grid, ys_grid,
     return tris
 
 def apply_depth_fog(color_buf, z_buf, far_dist, persp_mode, aim_dist=160.0):
-    """Part B Graphics Extension: Fast threshold-filtered integer Z-buffer atmospheric fog."""
+    """
+    Part B Graphics Extension: Fast threshold-filtered integer Z-buffer atmospheric fog.
+    Part B 图形学扩展：基于阈值过滤与定点整数混色的 Z-Buffer 大气深度雾效（自动适配透视与正交投影）。
+    """
     fog_start, fog_end, _ = compute_fog_range(aim_dist, camera_zoom if camera_preset != 2 else 1.0, persp_mode)
     if persp_mode:
         z_ndc_start = ((far_dist + NEAR_PLANE) * fog_start - 2.0 * far_dist * NEAR_PLANE) / (max(1e-4, far_dist - NEAR_PLANE) * fog_start)
@@ -2670,7 +2870,10 @@ def apply_depth_fog(color_buf, z_buf, far_dist, persp_mode, aim_dist=160.0):
     color_buf[fog_mask] = ((src * inv_f + SKY_COLOR_INT * f_int) >> 8).astype(np.uint8)
 
 def render_depth_debug_view(color_buf, z_buf, far_dist, persp_mode):
-    """Debug Mode F3: Visualizes linearized Z-buffer depth."""
+    """
+    Debug Mode F3: Visualizes linearized Z-buffer depth.
+    调试视图 F3：将非线性的 NDC 深度缓冲还原为线性观察距离并可视化显示（越近越亮）。
+    """
     color_buf[:] = (15, 18, 28)
     valid = np.isfinite(z_buf)
     if not np.any(valid):
@@ -2718,6 +2921,7 @@ def render_main_scene(V, P, far_dist, cull_info, aim_dist=160.0):
 
 # =========================================================
 # 8. 3D COLLISION FOOTPRINT OVERLAY (F4) & SCREEN-SPACE HUD
+# 8. 3D 地面碰撞体轮廓调试叠加层（F4 键）与屏幕空间 HUD 状态栏渲染
 # =========================================================
 def project_world_polyline(pts_3d, V, P, win_w, win_h):
     pts_h = np.hstack([np.asarray(pts_3d, dtype=np.float32), np.ones((len(pts_3d), 1), dtype=np.float32)])
@@ -2733,7 +2937,10 @@ def project_world_polyline(pts_3d, V, P, win_w, win_h):
     return [(int(x), int(y)) for x, y in zip(sx, sy)]
 
 def draw_collision_footprints(V, P):
-    """Debug Mode F4: Draws exact ground-plane collision boxes & radii."""
+    """
+    Debug Mode F4: Draws exact ground-plane collision boxes & radii.
+    调试模式 F4：将主角、终点触发圈、圣殿能量闸门、水坑、乌鸦与迷宫墙体的精确 3D 碰撞范围投影到屏幕上。
+    """
     def circle_pts(cx, cz, r, y=0.8, segs=16):
         angs = np.linspace(0, 2 * math.pi, segs + 1)
         return np.column_stack([cx + np.cos(angs) * r, np.full_like(angs, y), cz + np.sin(angs) * r])
@@ -2802,7 +3009,7 @@ def draw_ui(current_fps, eye_pos):
     screen.blit(row1, (14, 8))
 
     proj_name = "PERSPECTIVE" if is_perspective else "ORTHOGRAPHIC"
-    preset_names = ["1:FOLLOW", "2:ELEVATED", "3:1ST-PERSON", "4:BEHIND"]
+    preset_names = ["1:FOLLOW", "2:ELEVATED", "3:1ST-PERSON", "4:BEHIND", "5:CENTER"]
     q_name = QUALITY_PRESETS[quality_idx][0]
     filt_name = "BILINEAR" if bilinear_filtering else "NEAREST"
     fog_name = "ON" if fog_enabled else "OFF"
@@ -2815,7 +3022,7 @@ def draw_ui(current_fps, eye_pos):
     hero_tag = f"{HERO_NAMES[hero_index]}{ability_hints.get(hero_index, '')}"
 
     row2 = small_font.render(
-        f"PROJ [P]: {proj_name} | VIEW [1-4/V]: {preset_names[camera_preset]} | HERO [C]: {hero_tag} | "
+        f"PROJ [P]: {proj_name} | VIEW [1-5/V]: {preset_names[camera_preset]} | HERO [C]: {hero_tag} | "
         f"TEX [T]: {filt_name} | FOG [G]: {fog_name} | DBG [F1-F4]: {dbg_names[debug_mode]} | "
         f"RES [F5]: {q_name} ({RENDER_W}x{RENDER_H}) | TRIS: {last_tri_count} | {last_render_ms:.1f}ms ({int(current_fps)} FPS)",
         True,
@@ -2843,13 +3050,14 @@ def draw_ui(current_fps, eye_pos):
 
     pygame.draw.rect(screen, (15, 45, 24), (0, HEIGHT - 30, WIDTH, 30))
     instructions = small_font.render(
-        "WASD: Move/Turn  SPACE: Jump  RMB: Hero Attack  LMB/F: Firework  Q/E: Orbit  I/K: Pitch  Wheel: Zoom  1-4/V: Views  C: Hero  P/T/G: Render  R: Reset",
+        "WASD: Move/Turn  SPACE: Jump  RMB: Hero Attack  LMB/F: Firework  Q/E: Orbit  I/K: Pitch  Wheel: Zoom  1-5/V: Views  C: Hero  P/T/G: Render  R: Reset",
         True,
         WHITE
     )
     screen.blit(instructions, (max(8, WIDTH // 2 - instructions.get_width() // 2), HEIGHT - 23))
 
     # Crisp 1:1 3D Orthographic Minimap in Top-Right Corner (refreshed every 3 frames)
+    # 在屏幕右上角叠加显示 1:1 实时 3D 正交投影小地图（每 3 帧刷新一次动态实体位置以节省性能）
     if WIDTH >= 620:
         if cached_mini_scaled is None or (mini_frame_counter % 3 == 0):
             V_mini, P_mini, vp_mini = get_minimap_matrices()
@@ -2876,6 +3084,7 @@ def save_screenshot():
 
 # =========================================================
 # START GAME & MAIN LOOP
+# 初始化首关场景并启动 60 FPS 游戏主循环（事件输入 -> 物理更新 -> 3D 光栅化渲染 -> HUD 叠加）
 # =========================================================
 generate_level()
 
@@ -2920,8 +3129,11 @@ while running:
             elif event.key == pygame.K_4:
                 camera_preset = 3
                 cached_mini_scaled = None
+            elif event.key == pygame.K_5:
+                camera_preset = 4
+                cached_mini_scaled = None
             elif event.key == pygame.K_v:
-                camera_preset = (camera_preset + 1) % 4
+                camera_preset = (camera_preset + 1) % 5
                 cached_mini_scaled = None
             elif event.key == pygame.K_c:
                 hero_index = (hero_index + 1) % len(HERO_NAMES)
@@ -2958,6 +3170,7 @@ while running:
                 generate_level()
 
     # Vertical Euler jump integration + input buffering (Section 11.3)
+    # 垂直方向显式欧拉积分跳跃物理计算 + 落地前预输入缓冲机制（对应实验报告第 11.3 节）
     if jump_buffer > 0.0:
         jump_buffer = max(0.0, jump_buffer - dt)
     if jump_y_offset > 0.0 or vertical_vel > 0.0:
@@ -2975,6 +3188,7 @@ while running:
     keys = pygame.key.get_pressed()
 
     # Camera orbit & elevation pitch controls (clamped safely)
+    # 相机环绕方位角（Q/E）与俯仰角（I/K）控制（第一人称/追尾模式下 Q/E 控制角色原地转向）
     if camera_preset in (2, 3):
         if keys[pygame.K_q]:
             hero_yaw += 2.4 * dt
