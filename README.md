@@ -1,4 +1,4 @@
-# Worm's Garden Adventure 3D (`GEIAL31L-B2a`)
+# Worm's Garden Adventure 3D 
 
 A 3D maze adventure game built from scratch in Python using a **custom vectorized NumPy software rasterizer**, **Pygame**, and **Pillow**. Features five articulated 3D playable characters with unique combat abilities, five camera presets (including a centered full-garden overview), perspective/orthographic projection toggling, procedural 32×32 textures with pre-baked lighting LUTs, and real-time debug visualization modes.
 
