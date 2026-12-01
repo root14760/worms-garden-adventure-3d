@@ -7,7 +7,7 @@ A 3D maze adventure game built from scratch in Python using a **custom vectorize
 ## Key Features
 
 ### 1. Custom 3D Software Rasterization Pipeline (`2D3D.py`)
-- **Vectorized Perspective-Correct Rasterizer**: Full 3D transformation pipeline (`Model → View → Clip → NDC → Screen`) implemented in pure NumPy using separable 1D-to-2D barycentric interpolation and Z-buffer depth testing.
+- **Vectorized Perspective-Correct Rasterizer**: Full 3D transformation pipeline (`Model -> View -> Clip -> NDC -> Screen`) implemented in pure NumPy using separable 1D-to-2D barycentric interpolation and Z-buffer depth testing.
 - **View-Space Near-Plane Clipping**: Sutherland–Hodgman polygon clipping against `z = -NEAR_PLANE` prevents geometric inversion when approaching walls or entities.
 - **Procedural Textures & Lighting**: 32×32 procedural textures generated via Pillow (stone bricks, grass blades, crimson-gold sanctuary carpet, rippling water, checkered finish flag) with pre-baked 16-level directional shading LUTs.
 - **Graphics Extensions & Debug Views**:
@@ -71,21 +71,26 @@ A 3D maze adventure game built from scratch in Python using a **custom vectorize
 
 ```bash
 pip install pygame numpy pillow
+```
 
-Run the Game
-Bash
+### Run the Game
 
-
+```bash
 python 2D3D.py
-Run Automated Unit Tests
-Bash
+```
 
+### Run Automated Unit Tests
 
+```bash
 python -m unittest test_graphics.py -v
-Project Structure
-Plaintext
+```
 
+---
 
+## Project Structure
+
+```text
 ├── 2D3D.py            # Main 3D software rasterizer engine, camera system, physics & gameplay
 ├── test_graphics.py   # Automated unit tests for 3D matrices, clipping, collisions & rasterizer
 └── README.md          # Project documentation and controls guide
+```
