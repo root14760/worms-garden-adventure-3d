@@ -92,5 +92,6 @@ python -m unittest test_graphics.py -v
 ```text
 ├── 2D3D.py            # Main 3D software rasterizer engine, camera system, physics & gameplay
 ├── test_graphics.py   # Automated unit tests for 3D matrices, clipping, collisions & rasterizer
+├── Project_Report.pdf # Project report and visual verification screenshots
 └── README.md          # Project documentation and controls guide
 ```
